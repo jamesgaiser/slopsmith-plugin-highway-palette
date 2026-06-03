@@ -1,0 +1,208 @@
+<div role="group" aria-labelledby="hwpal-heading">
+    <h3 id="hwpal-heading" class="text-sm font-medium text-gray-400 mb-1">Highway Palette</h3>
+    <p class="text-xs text-gray-500 mb-4">
+        Customise the per-string colours used by the 3D Highway renderer.
+        Requires the 3D Highway plugin and the <strong class="text-gray-400">Custom</strong>
+        palette selected in 3D Highway settings.
+    </p>
+
+    <!-- Template loader -->
+    <div class="mb-4">
+        <label class="text-xs font-medium text-gray-400 mb-1 block">Load a preset template</label>
+        <div class="flex gap-2">
+            <select id="hwpal-template"
+                class="flex-1 bg-dark-700 border border-gray-800 rounded-lg px-3 py-2 text-xs text-gray-300 outline-none">
+                <option value="">— choose template —</option>
+                <option value="default">Default (Rocksmith classic)</option>
+                <option value="neon">Neon</option>
+                <option value="pastel">Pastel</option>
+                <option value="colorblind_hc">Colorblind (high contrast)</option>
+                <option value="colorblind_deutan">Colorblind — Deuteranopia</option>
+                <option value="colorblind_protan">Colorblind — Protanopia</option>
+                <option value="colorblind_tritan">Colorblind — Tritanopia</option>
+            </select>
+            <button id="hwpal-load-btn"
+                class="px-3 py-2 bg-dark-700 border border-gray-800 rounded-lg text-xs text-gray-300 hover:text-white hover:border-gray-600">
+                Load
+            </button>
+        </div>
+    </div>
+
+    <!-- Per-string pickers -->
+    <div id="hwpal-strings" class="space-y-2"></div>
+
+    <!-- Actions -->
+    <div class="mt-4 flex gap-2">
+        <button id="hwpal-apply-btn"
+            class="flex-1 px-3 py-2 bg-accent rounded-lg text-xs text-white font-medium hover:opacity-90">
+            Apply to highway
+        </button>
+        <button id="hwpal-reset-btn"
+            class="px-3 py-2 bg-dark-700 border border-gray-800 rounded-lg text-xs text-gray-400 hover:text-white hover:border-gray-600">
+            Reset to default
+        </button>
+    </div>
+
+    <p id="hwpal-status" class="mt-2 text-[10px] text-gray-500 hidden"></p>
+</div>
+
+<script>
+(function () {
+    const STRING_LABELS = ['lo E', 'A', 'D', 'G', 'B', 'hi E'];
+    const N_STRINGS = 6;
+    const STORAGE_KEY = (s) => 'h3d_bg_custom_' + s;
+
+    const TEMPLATES = {
+        default:           ['#ff2828', '#ffd400', '#2080ff', '#ff8020', '#30d040', '#a040ff'],
+        neon:              ['#ff0030', '#ffe800', '#0080ff', '#ff8030', '#40ff50', '#b050ff'],
+        pastel:            ['#e89aa0', '#efdf90', '#9adfee', '#efb898', '#a6e0a8', '#c4a6e0'],
+        colorblind_hc:     ['#a42424', '#a3f300', '#19abfc', '#da7e41', '#30d0a0', '#7648a7'],
+        colorblind_deutan: ['#c41212', '#fff75e', '#0066ff', '#ff9500', '#00d8cc', '#ff44cc'],
+        colorblind_protan: ['#ff5555', '#ffe100', '#0066ff', '#ffb344', '#00e5b8', '#ddaaff'],
+        colorblind_tritan: ['#ee2222', '#ffea00', '#0033aa', '#ff7700', '#88ff88', '#aa00ff'],
+    };
+
+    // ── State ──────────────────────────────────────────────────────────────
+    // Working colours — what's shown in the pickers (may differ from saved).
+    const _working = TEMPLATES.default.slice();
+
+    // ── Load saved colours from localStorage ───────────────────────────────
+    function _loadSaved() {
+        for (let s = 0; s < N_STRINGS; s++) {
+            try {
+                const v = localStorage.getItem(STORAGE_KEY(s));
+                if (v && /^#[0-9a-fA-F]{6}$/i.test(v.trim())) {
+                    _working[s] = v.trim().toLowerCase();
+                }
+            } catch (_) {}
+        }
+    }
+
+    // ── Build the picker rows ───────────────────────────────────────────────
+    function _buildRows() {
+        const container = document.getElementById('hwpal-strings');
+        if (!container) return;
+        container.innerHTML = '';
+        for (let s = 0; s < N_STRINGS; s++) {
+            const row = document.createElement('div');
+            row.className = 'flex items-center gap-2';
+
+            const label = document.createElement('span');
+            label.className = 'text-xs text-gray-400 w-8 shrink-0 font-mono';
+            label.textContent = STRING_LABELS[s];
+
+            const picker = document.createElement('input');
+            picker.type = 'color';
+            picker.id = 'hwpal-picker-' + s;
+            picker.value = _working[s];
+            picker.className = 'w-8 h-8 rounded cursor-pointer border-0 bg-transparent p-0';
+            picker.addEventListener('input', () => {
+                _working[s] = picker.value;
+                _syncHex(s);
+            });
+
+            const hex = document.createElement('input');
+            hex.type = 'text';
+            hex.id = 'hwpal-hex-' + s;
+            hex.value = _working[s];
+            hex.maxLength = 7;
+            hex.placeholder = '#rrggbb';
+            hex.className = 'flex-1 bg-dark-700 border border-gray-800 rounded px-2 py-1 text-xs text-gray-300 font-mono outline-none focus:border-gray-600';
+            hex.addEventListener('input', () => {
+                const v = hex.value.trim();
+                if (/^#[0-9a-fA-F]{6}$/.test(v)) {
+                    _working[s] = v.toLowerCase();
+                    picker.value = _working[s];
+                }
+            });
+
+            const swatch = document.createElement('span');
+            swatch.id = 'hwpal-swatch-' + s;
+            swatch.className = 'inline-block w-6 h-6 rounded border border-gray-700/60 shrink-0';
+            swatch.style.backgroundColor = _working[s];
+
+            row.append(label, picker, hex, swatch);
+            container.appendChild(row);
+        }
+    }
+
+    function _syncHex(s) {
+        const hex = document.getElementById('hwpal-hex-' + s);
+        const swatch = document.getElementById('hwpal-swatch-' + s);
+        if (hex) hex.value = _working[s];
+        if (swatch) swatch.style.backgroundColor = _working[s];
+    }
+
+    function _syncAll() {
+        for (let s = 0; s < N_STRINGS; s++) {
+            const picker = document.getElementById('hwpal-picker-' + s);
+            if (picker) picker.value = _working[s];
+            _syncHex(s);
+        }
+    }
+
+    // ── Apply to highway ───────────────────────────────────────────────────
+    function _apply() {
+        // Persist to localStorage
+        for (let s = 0; s < N_STRINGS; s++) {
+            try { localStorage.setItem(STORAGE_KEY(s), _working[s]); } catch (_) {}
+        }
+        // Push to live renderer if available
+        if (typeof window.h3dBgSetCustomPalette === 'function') {
+            window.h3dBgSetCustomPalette(_working.slice());
+            _showStatus('Applied. Make sure Custom is selected in 3D Highway settings.');
+        } else {
+            _showStatus('Saved. Start a song with Custom palette selected to see changes.');
+        }
+    }
+
+    function _reset() {
+        for (let s = 0; s < N_STRINGS; s++) {
+            _working[s] = TEMPLATES.default[s];
+            try { localStorage.removeItem(STORAGE_KEY(s)); } catch (_) {}
+        }
+        _syncAll();
+        if (typeof window.h3dBgSetCustomPalette === 'function') {
+            window.h3dBgSetCustomPalette(_working.slice());
+        }
+        _showStatus('Reset to default colours.');
+    }
+
+    function _showStatus(msg) {
+        const el = document.getElementById('hwpal-status');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        setTimeout(() => el.classList.add('hidden'), 4000);
+    }
+
+    // ── Wire up controls ───────────────────────────────────────────────────
+    function _init() {
+        _loadSaved();
+        _buildRows();
+
+        const loadBtn = document.getElementById('hwpal-load-btn');
+        if (loadBtn) {
+            loadBtn.addEventListener('click', () => {
+                const sel = document.getElementById('hwpal-template');
+                const tpl = sel && TEMPLATES[sel.value];
+                if (!tpl) return;
+                for (let s = 0; s < N_STRINGS; s++) _working[s] = tpl[s];
+                _syncAll();
+            });
+        }
+
+        const applyBtn = document.getElementById('hwpal-apply-btn');
+        if (applyBtn) applyBtn.addEventListener('click', _apply);
+
+        const resetBtn = document.getElementById('hwpal-reset-btn');
+        if (resetBtn) resetBtn.addEventListener('click', _reset);
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', _init);
+    } else {
+        _init();
+    }
+})();
+</script>

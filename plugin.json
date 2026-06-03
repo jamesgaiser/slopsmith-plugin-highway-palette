@@ -1,0 +1,9 @@
+{
+  "id": "highway_palette",
+  "name": "Highway Palette",
+  "version": "0.1.0",
+  "private": false,
+  "settings": {
+    "html": "settings.html"
+  }
+}
